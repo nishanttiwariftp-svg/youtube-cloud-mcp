@@ -1,0 +1,4 @@
+fastmcp>=4.0.4,<5
+httpx>=0.28,<1
+py-key-value-aio[redis]
+cryptography>=44
