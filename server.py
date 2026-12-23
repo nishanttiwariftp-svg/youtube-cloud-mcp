@@ -1,5 +1,5 @@
 """Private cloud MCP starter; OAuth and explicit owner allowlist required."""
-import os, logging
+import os, logging, re
 from contextlib import asynccontextmanager
 import httpx
 from cryptography.fernet import Fernet
@@ -17,6 +17,13 @@ BASE = os.environ['BASE_URL'].rstrip('/')
 REDIS = os.environ['REDIS_URL']
 if not OWNER or not BASE.startswith('https://') or not REDIS.startswith('rediss://'):
     raise RuntimeError('Set owner email, HTTPS base URL and TLS Redis URL.')
+CALLBACK = os.environ['CHATGPT_REDIRECT_URI']
+if not re.fullmatch(r'https://chatgpt[.]com/(?:connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)', CALLBACK):
+    raise RuntimeError('Configure the exact HTTPS callback from ChatGPT.')
+if not all(os.environ[name].strip() for name in ('GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET')):
+    raise RuntimeError('Google OAuth credentials are required.')
+if len(os.environ['JWT_SIGNING_KEY'].strip()) < 32 or os.environ['JWT_SIGNING_KEY'] == os.environ['STORAGE_ENCRYPTION_KEY']:
+    raise RuntimeError('Use a separate random signing key of at least 32 characters.')
 SCOPES = ['openid','https://www.googleapis.com/auth/userinfo.email',
           'https://www.googleapis.com/auth/youtube.readonly',
           'https://www.googleapis.com/auth/yt-analytics.readonly']
@@ -25,6 +32,7 @@ if REVENUE:
     SCOPES.append('https://www.googleapis.com/auth/yt-analytics-monetary.readonly')
 auth = GoogleProvider(client_id=os.environ['GOOGLE_CLIENT_ID'],
     client_secret=os.environ['GOOGLE_CLIENT_SECRET'], base_url=BASE,
+    allowed_client_redirect_uris=[CALLBACK], require_authorization_consent=True,
     required_scopes=SCOPES, jwt_signing_key=os.environ['JWT_SIGNING_KEY'],
     client_storage=FernetEncryptionWrapper(key_value=RedisStore(url=REDIS),
        fernet=Fernet(os.environ['STORAGE_ENCRYPTION_KEY'].encode())))
@@ -41,7 +49,7 @@ async def owner_client():
             profile=r.json() if r.status_code==200 else {}
         except (httpx.RequestError, ValueError):
             raise PermissionError('Could not verify Google identity.') from None
-        if profile.get('email_verified') is not True or str(profile.get('email','')).casefold()!=OWNER:
+        if not isinstance(profile, dict) or profile.get('email_verified') is not True or str(profile.get('email','')).casefold()!=OWNER:
             raise PermissionError('This private MCP is restricted to its configured owner.')
         yield c
 

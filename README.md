@@ -10,3 +10,9 @@ Status: source scaffold, not deployed or authenticated. The Google API request b
 5. In an eligible ChatGPT web account, Plugins → Add custom MCP server, enter `https://YOUR-SERVICE.run.app/mcp`, select OAuth, authorize Google, and test `my_channel`. Custom MCP setup is web-only according to current OpenAI help; account availability and mobile usage must be checked. Do not create a no-auth connector to private data.
 
 References: https://gofastmcp.com/docs/integrations/google ; https://developers.google.com/youtube/analytics/reference/reports/query ; https://developers.google.com/youtube/data/reference/rest/v3/channels/list ; https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+
+## OAuth checks before deployment
+
+Set CHATGPT_REDIRECT_URI to the exact production redirect URL displayed by ChatGPT for this connector. This is distinct from Google's BASE_URL/auth/callback. Wildcards and additional clients are unsupported. See https://developers.openai.com/apps-sdk/build/auth/ . Use a fresh random signing key (at least 32 characters) independent of the Fernet key.
+
+Run python -m unittest discover -v after installing requirements. The offline tests use synthetic identities. To include local encrypted storage and simulated refresh, install redis-server on PATH. No Google account or external Redis is used. Repeat step 4 with a restricted staging deployment before publication.
